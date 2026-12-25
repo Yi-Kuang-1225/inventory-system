@@ -46,6 +46,16 @@ function doGet(e) {
       });
     }
 
+    if (action === 'lookup') {
+      const barcode = normalizeBarcode_(params.barcode);
+      if (!barcode) throw new Error('請提供條碼');
+      return jsonResponse({
+        ok: true,
+        data: lookupExternalBarcode_(barcode),
+        serverTime: formatNow_()
+      });
+    }
+
     // 預設 action === 'init'：一次回傳庫存總表 + 最新異動紀錄
     return jsonResponse({
       ok: true,
@@ -453,6 +463,55 @@ function ensureSheet_(sheetName, headers) {
   }
 
   return sheet;
+}
+
+/**
+ * 伺服器端代理查詢外部條碼資料庫（避開瀏覽器 CORS 限制）
+ * 主要查詢 UPCitemdb 免費試用版（每日限額 100 次，涵蓋美妝、日用品、3C 等全球商品）
+ */
+function lookupExternalBarcode_(barcode) {
+  try {
+    const url = 'https://api.upcitemdb.com/prod/trial/lookup?upc=' + encodeURIComponent(barcode);
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'get',
+      muteHttpExceptions: true,
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': 'InventorySystem-GAS/1.0'
+      }
+    });
+
+    if (resp.getResponseCode() === 200) {
+      const json = JSON.parse(resp.getContentText());
+      if (json && Array.isArray(json.items) && json.items.length > 0) {
+        const item = json.items[0];
+        const title = cleanText_(item.title);
+        const brand = cleanText_(item.brand);
+        const size = cleanText_(item.size);
+        let name = title;
+        if (brand && name && name.toLowerCase().indexOf(brand.toLowerCase()) === -1) {
+          name = brand + ' ' + name;
+        }
+        if (size && name && name.toLowerCase().indexOf(size.toLowerCase()) === -1) {
+          name = name + ' ' + size;
+        }
+        if (name) {
+          return {
+            found: true,
+            name: name,
+            brand: brand,
+            category: cleanText_(item.category),
+            source: 'UPCitemdb'
+          };
+        }
+      }
+    }
+  } catch (err) {
+    // 外部查詢失敗時回傳未找到，不影響正常盤點
+    return { found: false, error: err.message || String(err) };
+  }
+
+  return { found: false };
 }
 
 /**

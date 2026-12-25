@@ -275,9 +275,10 @@
     }
   }
 
-  async function gasGet(action) {
+  async function gasGet(action, extraParams = {}) {
     const sep = state.gasUrl.includes('?') ? '&' : '?';
-    const url = `${state.gasUrl}${sep}action=${encodeURIComponent(action)}&_t=${Date.now()}`;
+    const qs = new URLSearchParams({ action, ...extraParams, _t: String(Date.now()) }).toString();
+    const url = `${state.gasUrl}${sep}${qs}`;
     const resp = await fetch(url, { method: 'GET', redirect: 'follow' });
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
@@ -839,6 +840,7 @@
 
   function renderNewProductCard(barcode) {
     const looksLikeRetailBarcode = /^\d{8,14}$/.test(barcode);
+    const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(barcode)}`;
 
     els.scanResultContainer.innerHTML = `
       <div class="card">
@@ -849,12 +851,13 @@
         <h3 class="card-title" style="margin-top:4px;">建立新商品並首次入庫</h3>
         <p class="card-subtitle">填寫一次品名後，未來再掃描這個條碼系統就會自動辨識。</p>
 
-        ${looksLikeRetailBarcode ? `
-          <div class="lookup-row">
-            <button type="button" id="btnLookupGlobal" class="btn btn-secondary btn-sm">🔍 嘗試自動查詢國際條碼品名</button>
-            <span id="lookupStatus" class="muted-text"></span>
+        <div class="lookup-row">
+          <div class="form-actions">
+            ${looksLikeRetailBarcode ? `<button type="button" id="btnLookupGlobal" class="btn btn-secondary btn-sm">🔍 重新查詢條碼資料庫</button>` : ''}
+            <a href="${googleSearchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration:none;">🔎 Google 查品名</a>
           </div>
-        ` : ''}
+          <span id="lookupStatus" class="muted-text"></span>
+        </div>
 
         <form id="newProductForm" class="form-stack">
           <div class="field">
@@ -865,7 +868,7 @@
           <div class="field-grid">
             <div class="field">
               <label for="newCategory">分類</label>
-              <input id="newCategory" type="text" list="categoryDatalist" placeholder="例：飲料、零食、耗材" />
+              <input id="newCategory" type="text" list="categoryDatalist" placeholder="例：飲料、保養品、耗材" />
             </div>
             <div class="field">
               <label for="newLocation">存放位置</label>
@@ -905,7 +908,9 @@
 
     const lookupBtn = document.getElementById('btnLookupGlobal');
     if (lookupBtn) {
-      lookupBtn.addEventListener('click', () => lookupGlobalBarcode(barcode, lookupBtn));
+      lookupBtn.addEventListener('click', () => lookupGlobalBarcode(barcode, lookupBtn, true));
+      // 掃到市售商品條碼時自動查詢多資料庫（非阻塞，不影響使用者手動輸入）
+      lookupGlobalBarcode(barcode, lookupBtn, false);
     }
 
     document.getElementById('newProductForm').addEventListener('submit', async (e) => {
@@ -953,36 +958,100 @@
   }
 
   /**
-   * 選用輔助功能：向免費公開資料庫 Open Food Facts 查詢國際商品條碼
+   * 平行查詢多個外部免費條碼資料庫：
+   * 1. Open Beauty Facts（美妝保養）
+   * 2. Open Food Facts（食品飲料）
+   * 3. Open Products Facts（一般日用品）
+   * 4. GAS 代理 UPCitemdb（全球綜合商品，需新版 Code.gs）
    */
-  async function lookupGlobalBarcode(barcode, btn) {
+  async function lookupGlobalBarcode(barcode, btn, forceOverwrite = false) {
     const statusEl = document.getElementById('lookupStatus');
-    btn.disabled = true;
-    statusEl.textContent = '查詢公開資料庫中...';
+    if (!statusEl) return;
+
+    if (btn) btn.disabled = true;
+    statusEl.textContent = '自動查詢多資料庫中（美妝 / 食品 / 日用 / 全球條碼庫）...';
+
+    const openFactsSources = [
+      { host: 'world.openbeautyfacts.org', label: 'Open Beauty Facts', defaultCat: '保養美妝' },
+      { host: 'world.openfoodfacts.org', label: 'Open Food Facts', defaultCat: '食品飲料' },
+      { host: 'world.openproductsfacts.org', label: 'Open Products Facts', defaultCat: '一般商品' }
+    ];
+
+    const tasks = openFactsSources.map(async (src) => {
+      const url = `https://${src.host}/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_zh,product_name_zh_tw,brands,quantity`;
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      if (data.status !== 1 || !data.product) return null;
+
+      const p = data.product;
+      const rawName = p.product_name_zh_tw || p.product_name_zh || p.product_name || '';
+      const brand = (p.brands || '').split(',')[0].trim();
+      const qty = (p.quantity || '').trim();
+      const parts = [];
+      if (brand && !rawName.toLowerCase().includes(brand.toLowerCase())) parts.push(brand);
+      if (rawName) parts.push(rawName.trim());
+      if (qty && !rawName.toLowerCase().includes(qty.toLowerCase())) parts.push(qty);
+      const name = parts.join(' ').trim();
+      if (!name) return null;
+
+      return { name, category: src.defaultCat, source: src.label };
+    });
+
+    if (!state.isDemo && state.gasUrl) {
+      tasks.push(
+        gasGet('lookup', { barcode })
+          .then((res) => {
+            if (res.data && res.data.found && res.data.name) {
+              return {
+                name: String(res.data.name).trim(),
+                category: String(res.data.category || '').split('>').pop().trim(),
+                source: res.data.source || 'UPCitemdb'
+              };
+            }
+            return null;
+          })
+          .catch(() => null)
+      );
+    }
 
     try {
-      const resp = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,product_name_zh,brands,quantity`);
-      if (!resp.ok) throw new Error('查詢失敗');
-      const data = await resp.json();
+      const settled = await Promise.allSettled(tasks);
+      // 若使用者已切換掃描另一個條碼，直接忽略舊查詢結果
+      if (state.currentBarcode !== barcode) return;
 
-      if (data.status === 1 && data.product) {
-        const p = data.product;
-        const foundName = [p.brands, p.product_name_zh || p.product_name, p.quantity]
-          .filter(Boolean)
-          .join(' ')
-          .trim();
+      const hits = settled
+        .filter((r) => r.status === 'fulfilled' && r.value && r.value.name)
+        .map((r) => r.value);
 
-        if (foundName) {
-          document.getElementById('newName').value = foundName;
-          statusEl.textContent = '✅ 已帶入商品名稱，可自由修改';
-          return;
+      if (hits.length > 0) {
+        // 優先選擇含中文字元的結果，否則取第一筆命中結果
+        const best = hits.find((h) => /[\u4e00-\u9fff]/.test(h.name)) || hits[0];
+        const nameInput = document.getElementById('newName');
+        const catInput = document.getElementById('newCategory');
+
+        if (nameInput && (forceOverwrite || !nameInput.value.trim())) {
+          nameInput.value = best.name;
+          if (catInput && !catInput.value.trim() && best.category) {
+            catInput.value = best.category;
+          }
+          statusEl.textContent = `✅ 已自動帶入品名（來源：${best.source}），可自由修改`;
+        } else if (nameInput) {
+          statusEl.innerHTML = `查到參考品名「<strong>${escapeHtml(best.name)}</strong>」（${escapeHtml(best.source)}） <button type="button" id="btnApplyFoundName" class="link-btn">套用</button>`;
+          document.getElementById('btnApplyFoundName')?.addEventListener('click', () => {
+            nameInput.value = best.name;
+            statusEl.textContent = `✅ 已套用（來源：${best.source}）`;
+          });
         }
+      } else {
+        statusEl.textContent = '公開資料庫查無此條碼，可點「🔎 Google 查品名」或直接輸入';
       }
-      statusEl.textContent = '公開資料庫查無此商品，請直接手動輸入品名';
     } catch (_) {
-      statusEl.textContent = '無法查詢外部資料庫，請直接手動輸入品名';
+      if (state.currentBarcode === barcode) {
+        statusEl.textContent = '外部資料庫暫時無法連線，可點「🔎 Google 查品名」或直接輸入';
+      }
     } finally {
-      btn.disabled = false;
+      if (btn && state.currentBarcode === barcode) btn.disabled = false;
     }
   }
 
