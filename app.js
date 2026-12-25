@@ -69,13 +69,41 @@
     cacheDom();
     loadConfigAndPrefs();
     bindEvents();
+    initPwaInstall();
     renderPrefs();
     loadInitialData();
   }
 
+  let deferredInstallPrompt = null;
+  function initPwaInstall() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js?v=1.4').catch(() => {});
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      els.btnInstallApp?.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      els.btnInstallApp?.classList.add('hidden');
+      showToast('已成功安裝到手機桌面！', 'success');
+    });
+
+    els.btnInstallApp?.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      els.btnInstallApp.classList.add('hidden');
+    });
+  }
+
   function cacheDom() {
     const ids = [
-      'appTitle', 'connectionBadge', 'lastSyncText', 'btnSync',
+      'appTitle', 'connectionBadge', 'lastSyncText', 'btnInstallApp', 'btnSync',
       'demoBanner', 'btnBannerSetup', 'demoToolsCard',
       'btnToggleCamera', 'btnStartCameraBig', 'btnTorch',
       'scannerPlaceholder', 'fileScanInput', 'manualBarcodeForm',

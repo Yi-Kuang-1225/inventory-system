@@ -4,17 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="庫存盤點" />
+  <link rel="manifest" href="manifest.json?v=1.4" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <title>條碼庫存盤點系統</title>
-  <link rel="stylesheet" href="styles.css?v=1.3" />
+  <link rel="stylesheet" href="styles.css?v=1.4" />
   <!-- 支援一維商品條碼 (EAN-13/UPC/Code128 等) 與 QR Code 掃描 -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script>
     window.APP_CONFIG = {
       GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzJa5inUxBc0-ElhqIPZ3zVHzo6D_xAdRhYN8nhnMBdihqPQq91aK_gyJRZJFA2ROYyjw/exec',
-      APP_TITLE: '條碼庫存盤點系統 v1.3'
+      APP_TITLE: '條碼庫存盤點系統 v1.4'
     };
   </script>
-  <script src="app.js?v=1.3" defer></script>
+  <script src="app.js?v=1.4" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -34,14 +41,17 @@
           </div>
         </div>
       </div>
-      <button id="btnSync" class="icon-btn" type="button" title="重新同步 Google 試算表" aria-label="重新同步">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-          <path d="M3 3v5h5" />
-          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-          <path d="M16 16h5v5" />
-        </svg>
-      </button>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        <button id="btnInstallApp" class="btn btn-primary btn-sm hidden" type="button">📲 安裝 App</button>
+        <button id="btnSync" class="icon-btn" type="button" title="重新同步 Google 試算表" aria-label="重新同步">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <!-- 示範模式提示條 -->
