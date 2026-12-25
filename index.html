@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>條碼庫存盤點系統</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- 支援一維商品條碼 (EAN-13/UPC/Code128 等) 與 QR Code 掃描 -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script>
+    window.APP_CONFIG = {
+      GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzJa5inUxBc0-ElhqIPZ3zVHzo6D_xAdRhYN8nhnMBdihqPQq91aK_gyJRZJFA2ROYyjw/exec',
+      APP_TITLE: '條碼庫存盤點系統'
+    };
+  </script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 頂部列 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14" />
+          </svg>
+        </div>
+        <div>
+          <h1 id="appTitle" class="brand-title">條碼庫存盤點系統</h1>
+          <div class="status-row">
+            <span id="connectionBadge" class="status-badge demo">本機示範模式</span>
+            <span id="lastSyncText" class="sync-time"></span>
+          </div>
+        </div>
+      </div>
+      <button id="btnSync" class="icon-btn" type="button" title="重新同步 Google 試算表" aria-label="重新同步">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+          <path d="M16 16h5v5" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- 示範模式提示條 -->
+    <div id="demoBanner" class="demo-banner hidden">
+      <span>目前為 <strong>本機示範模式</strong>（資料僅暫存於瀏覽器）。</span>
+      <button id="btnBannerSetup" type="button" class="link-btn">設定 GAS 連線 →</button>
+    </div>
+
+    <!-- 桌面版分頁列 / 手機版底部導覽 -->
+    <nav class="tab-nav" aria-label="主要功能選單">
+      <button class="tab-btn active" data-tab="scan" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+          <line x1="7" y1="12" x2="17" y2="12" />
+        </svg>
+        <span>掃碼出入庫</span>
+      </button>
+      <button class="tab-btn" data-tab="inventory" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+          <path d="m3.3 7 8.7 5 8.7-5M12 22V12" />
+        </svg>
+        <span>庫存查詢</span>
+      </button>
+      <button class="tab-btn" data-tab="logs" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
+        </svg>
+        <span>異動紀錄</span>
+      </button>
+      <button class="tab-btn" data-tab="settings" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+        </svg>
+        <span>設定</span>
+      </button>
+    </nav>
+
+    <!-- 主內容區 -->
+    <main class="main-content">
+      <!-- ==================== 分頁 1：掃碼出入庫 ==================== -->
+      <section id="tab-scan" class="tab-panel active">
+        <div class="card scanner-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">相機掃描條碼 / QR Code</h2>
+              <p class="card-subtitle">支援 EAN-13、UPC、Code128 等商品條碼與 QR Code</p>
+            </div>
+            <div class="scanner-controls">
+              <button id="btnTorch" type="button" class="btn btn-secondary btn-sm hidden">🔦 手電筒</button>
+              <button id="btnToggleCamera" type="button" class="btn btn-primary btn-sm">開啟相機</button>
+            </div>
+          </div>
+
+          <div id="scannerViewport" class="scanner-viewport">
+            <div id="reader"></div>
+            <div id="scannerPlaceholder" class="scanner-placeholder">
+              <div class="placeholder-icon">📷</div>
+              <p>點擊「開啟相機」即可掃描商品條碼</p>
+              <div class="placeholder-actions">
+                <button id="btnStartCameraBig" type="button" class="btn btn-primary">啟動後鏡頭掃碼</button>
+                <label class="btn btn-secondary file-btn">
+                  從照片掃碼
+                  <input id="fileScanInput" type="file" accept="image/*" hidden />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- 手動輸入 / 條碼槍輸入 -->
+          <form id="manualBarcodeForm" class="manual-input-bar">
+            <input
+              id="barcodeInput"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              placeholder="掃描或手動輸入條碼（支援藍牙條碼槍）..."
+            />
+            <button type="submit" class="btn btn-dark">查詢</button>
+          </form>
+        </div>
+
+        <!-- 掃描結果與出入庫操作卡片 -->
+        <div id="scanResultContainer" class="scan-result-container hidden"></div>
+      </section>
+
+      <!-- ==================== 分頁 2：庫存查詢 ==================== -->
+      <section id="tab-inventory" class="tab-panel">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">品項總數</span>
+            <strong id="statTotalItems" class="stat-value">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">總庫存件數</span>
+            <strong id="statTotalQty" class="stat-value">0</strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">零庫存品項</span>
+            <strong id="statZeroItems" class="stat-value warning">0</strong>
+          </div>
+        </div>
+
+        <div class="card filter-card">
+          <div class="filter-row">
+            <input id="invSearchInput" type="search" placeholder="搜尋品名、條碼、備註..." />
+          </div>
+          <div class="filter-row filter-selects">
+            <select id="invCategoryFilter" aria-label="依分類篩選">
+              <option value="">全部分類</option>
+            </select>
+            <select id="invLocationFilter" aria-label="依存放位置篩選">
+              <option value="">全部位置</option>
+            </select>
+            <select id="invSortSelect" aria-label="排序方式">
+              <option value="updated_desc">最近更新</option>
+              <option value="qty_asc">庫存由低到高</option>
+              <option value="qty_desc">庫存由高到低</option>
+              <option value="name_asc">品名排序</option>
+            </select>
+          </div>
+          <div class="filter-footer">
+            <span id="invResultCount" class="muted-text">共 0 筆商品</span>
+            <div class="filter-actions">
+              <button id="btnAddManualItem" type="button" class="btn btn-secondary btn-sm">＋ 手動建檔</button>
+              <button id="btnExportCsv" type="button" class="btn btn-secondary btn-sm">匯出 CSV</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="inventoryList" class="item-list"></div>
+      </section>
+
+      <!-- ==================== 分頁 3：異動紀錄 ==================== -->
+      <section id="tab-logs" class="tab-panel">
+        <div class="card filter-card">
+          <div class="filter-row">
+            <input id="logSearchInput" type="search" placeholder="搜尋條碼、品名、操作人、備註..." />
+            <select id="logActionFilter" aria-label="依動作篩選">
+              <option value="">全部動作</option>
+              <option value="進貨">進貨</option>
+              <option value="出貨">出貨</option>
+              <option value="新建並進貨">新建並進貨</option>
+              <option value="修改資訊">修改資訊</option>
+              <option value="刪除商品">刪除商品</option>
+            </select>
+          </div>
+          <div class="filter-footer">
+            <span id="logResultCount" class="muted-text">共 0 筆紀錄</span>
+            <button id="btnRefreshLogs" type="button" class="btn btn-secondary btn-sm">重新整理</button>
+          </div>
+        </div>
+
+        <div id="logsList" class="log-list"></div>
+      </section>
+
+      <!-- ==================== 分頁 4：設定 ==================== -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="card">
+          <h2 class="card-title">Google Apps Script (GAS) 連線設定</h2>
+          <p class="card-subtitle">貼上部署完成後的 GAS 網頁應用程式網址（結尾為 <code>/exec</code>）。若已寫入 <code>config.js</code>，所有裝置會自動套用。</p>
+
+          <form id="settingsForm" class="form-stack">
+            <div class="field">
+              <label for="gasUrlInput">GAS Web App 網址</label>
+              <input
+                id="gasUrlInput"
+                type="url"
+                placeholder="https://script.google.com/macros/s/xxxxx/exec"
+              />
+            </div>
+
+            <div class="field">
+              <label for="operatorInput">預設操作人名稱（會自動記入異動紀錄）</label>
+              <input
+                id="operatorInput"
+                type="text"
+                placeholder="例如：小明、倉管A"
+              />
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">測試連線並儲存</button>
+              <button id="btnUseDemoMode" type="button" class="btn btn-secondary">切換示範模式</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">掃碼偏好設定</h2>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <div>
+                <strong>掃描成功提示音</strong>
+                <span class="muted-text">掃到條碼時發出「嗶」聲回饋</span>
+              </div>
+              <input id="prefBeep" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <div>
+                <strong>震動回饋</strong>
+                <span class="muted-text">支援震動的手機在掃描成功時輕微震動</span>
+              </div>
+              <input id="prefVibrate" type="checkbox" checked />
+            </label>
+            <label class="toggle-item">
+              <div>
+                <strong>掃到條碼後自動暫停相機</strong>
+                <span class="muted-text">避免重複掃到同一條碼，操作完可一鍵續掃</span>
+              </div>
+              <input id="prefAutoPause" type="checkbox" checked />
+            </label>
+          </div>
+        </div>
+
+        <div id="demoToolsCard" class="card hidden">
+          <h2 class="card-title">示範模式工具</h2>
+          <p class="card-subtitle">目前未連線至 Google 試算表，所有操作皆保存在本機瀏覽器中。</p>
+          <button id="btnResetDemo" type="button" class="btn btn-secondary">重置示範商品資料</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 編輯商品資訊 Modal -->
+  <div id="editModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="editModalTitle">編輯商品資訊</h3>
+        <button id="btnCloseEditModal" type="button" class="icon-btn" aria-label="關閉">✕</button>
+      </div>
+      <form id="editItemForm" class="form-stack">
+        <input id="editBarcode" type="hidden" />
+        <div class="field">
+          <label>條碼</label>
+          <div id="editBarcodeDisplay" class="readonly-pill"></div>
+        </div>
+        <div class="field">
+          <label for="editName">品名 *</label>
+          <input id="editName" type="text" required />
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="editCategory">分類</label>
+            <input id="editCategory" type="text" list="categoryDatalist" placeholder="例：飲料、耗材" />
+          </div>
+          <div class="field">
+            <label for="editLocation">存放位置</label>
+            <input id="editLocation" type="text" list="locationDatalist" placeholder="例：A1 貨架" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="editNote">備註</label>
+          <textarea id="editNote" rows="2" placeholder="規格、單位、注意事項..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button id="btnDeleteItem" type="button" class="btn btn-danger-outline">刪除商品</button>
+          <div class="modal-footer-right">
+            <button id="btnCancelEdit" type="button" class="btn btn-secondary">取消</button>
+            <button type="submit" class="btn btn-primary">儲存修改</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 自動補全清單 -->
+  <datalist id="categoryDatalist"></datalist>
+  <datalist id="locationDatalist"></datalist>
+
+  <!-- Toast 提示 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
