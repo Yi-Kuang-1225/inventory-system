@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
   <title>條碼庫存盤點系統</title>
-  <link rel="stylesheet" href="styles.css?v=1.2" />
+  <link rel="stylesheet" href="styles.css?v=1.3" />
   <!-- 支援一維商品條碼 (EAN-13/UPC/Code128 等) 與 QR Code 掃描 -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script>
     window.APP_CONFIG = {
       GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzJa5inUxBc0-ElhqIPZ3zVHzo6D_xAdRhYN8nhnMBdihqPQq91aK_gyJRZJFA2ROYyjw/exec',
-      APP_TITLE: '條碼庫存盤點系統 v1.2'
+      APP_TITLE: '條碼庫存盤點系統 v1.3'
     };
   </script>
-  <script src="app.js?v=1.2" defer></script>
+  <script src="app.js?v=1.3" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -290,8 +290,15 @@
           <div id="editBarcodeDisplay" class="readonly-pill"></div>
         </div>
         <div class="field">
-          <label for="editName">品名 *</label>
+          <div class="label-row">
+            <label for="editName">品名 *</label>
+            <label class="btn btn-ocr btn-xs file-btn">
+              📸 拍中文標籤
+              <input id="editOcrInput" type="file" accept="image/*" capture="environment" hidden />
+            </label>
+          </div>
           <input id="editName" type="text" required />
+          <div id="editOcrBox" class="ocr-box hidden"></div>
         </div>
         <div class="field-grid">
           <div class="field">

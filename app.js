@@ -88,6 +88,7 @@
       'prefBeep', 'prefVibrate', 'prefAutoPause',
       'editModal', 'btnCloseEditModal', 'btnCancelEdit', 'btnDeleteItem',
       'editItemForm', 'editBarcode', 'editBarcodeDisplay', 'editName',
+      'editOcrInput', 'editOcrBox',
       'editCategory', 'editLocation', 'editNote',
       'categoryDatalist', 'locationDatalist', 'toast'
     ];
@@ -200,6 +201,16 @@
     });
     els.editItemForm.addEventListener('submit', handleEditItemSubmit);
     els.btnDeleteItem.addEventListener('click', handleDeleteItem);
+    els.editOcrInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      runChineseLabelOcr(file, {
+        nameInput: els.editName,
+        noteInput: els.editNote,
+        resultBox: els.editOcrBox
+      });
+    });
   }
 
   function switchTab(tabName) {
@@ -903,8 +914,15 @@
 
         <form id="newProductForm" class="form-stack">
           <div class="field">
-            <label for="newName">品名 *</label>
-            <input id="newName" type="text" required placeholder="${isNoBarcode ? '例：高麗菜半顆、昨晚剩的咖哩、雞蛋' : '請輸入商品名稱'}" />
+            <div class="label-row">
+              <label for="newName">品名 *</label>
+              <label class="btn btn-ocr btn-xs file-btn">
+                📸 拍中文標籤
+                <input id="newOcrInput" type="file" accept="image/*" capture="environment" hidden />
+              </label>
+            </div>
+            <input id="newName" type="text" required placeholder="${isNoBarcode ? '例：高麗菜半顆、昨晚剩的咖哩、雞蛋' : '請輸入商品名稱或拍中文標籤辨識'}" />
+            <div id="newOcrBox" class="ocr-box hidden"></div>
           </div>
 
           <div class="field-grid">
@@ -950,8 +968,20 @@
     `;
 
     const nameInput = document.getElementById('newName');
+    const noteInput = document.getElementById('newNote');
+    const ocrInput = document.getElementById('newOcrInput');
+    const ocrBox = document.getElementById('newOcrBox');
     const qtyInput = document.getElementById('newQty');
     const submitBtn = document.getElementById('btnSubmitNew');
+
+    if (ocrInput) {
+      ocrInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        runChineseLabelOcr(file, { nameInput, noteInput, resultBox: ocrBox });
+      });
+    }
 
     els.scanResultContainer.querySelectorAll('.quick-chip[data-fill-target]').forEach((chip) => {
       chip.addEventListener('click', () => {
@@ -1127,6 +1157,281 @@
       }
     } finally {
       if (btn && state.currentBarcode === barcode) btn.disabled = false;
+    }
+  }
+
+  // ==================== 純前端繁體中文標籤 OCR (Tesseract.js v5) ====================
+  let tesseractScriptPromise = null;
+  let ocrWorkerPromise = null;
+  let ocrActiveLogger = null;
+
+  function loadTesseractScript() {
+    if (typeof window.Tesseract !== 'undefined') return Promise.resolve();
+    if (tesseractScriptPromise) return tesseractScriptPromise;
+
+    tesseractScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        tesseractScriptPromise = null;
+        reject(new Error('無法載入 OCR 辨識引擎，請確認網路連線'));
+      };
+      document.head.appendChild(script);
+    });
+    return tesseractScriptPromise;
+  }
+
+  async function getOcrWorker() {
+    await loadTesseractScript();
+    if (!ocrWorkerPromise) {
+      ocrWorkerPromise = window.Tesseract.createWorker(['chi_tra', 'eng'], 1, {
+        logger: (m) => {
+          if (ocrActiveLogger) ocrActiveLogger(m);
+        }
+      }).catch((err) => {
+        ocrWorkerPromise = null;
+        throw err;
+      });
+    }
+    return ocrWorkerPromise;
+  }
+
+  /**
+   * 拍照前處理：縮小至寬度 <= 1280px 並轉灰階輕微增強對比，加速手機辨識並提升清晰度
+   */
+  async function preprocessImageForOcr(file) {
+    const maxDim = 1280;
+    let source;
+    let width;
+    let height;
+    let cleanup = () => {};
+
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(file);
+      source = bitmap;
+      width = bitmap.width;
+      height = bitmap.height;
+      cleanup = () => bitmap.close();
+    } else {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = url;
+      });
+      source = img;
+      width = img.naturalWidth;
+      height = img.naturalHeight;
+      cleanup = () => URL.revokeObjectURL(url);
+    }
+
+    try {
+      const scale = Math.min(1, maxDim / Math.max(width, height));
+      const w = Math.max(1, Math.round(width * scale));
+      const h = Math.max(1, Math.round(height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(source, 0, 0, w, h);
+
+      // 灰階與輕微對比拉伸，強化黑字白底標籤辨識率
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const contrast = 1.25;
+      for (let i = 0; i < data.length; i += 4) {
+        const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        const enhanced = Math.max(0, Math.min(255, (gray - 128) * contrast + 128));
+        data[i] = enhanced;
+        data[i + 1] = enhanced;
+        data[i + 2] = enhanced;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return canvas.toDataURL('image/png');
+    } finally {
+      cleanup();
+    }
+  }
+
+  function cleanOcrTextToLines(rawText) {
+    const rawLines = String(rawText || '').split(/\r?\n/);
+    const seen = new Set();
+    const lines = [];
+
+    for (const raw of rawLines) {
+      let line = raw.replace(/\s+/g, ' ').trim();
+      // 移除 Tesseract 常在中文字之間誤插的空白（連跑兩次處理連續多字）
+      line = line.replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, '$1$2');
+      line = line.replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, '$1$2');
+      line = line.replace(/^[\|\[\]\{\}_\-=~`'"·•.,:;!?]+|[\|\[\]\{\}_\-=~`'"·•.,:;!?]+$/g, '').trim();
+
+      if (line.length < 2) continue;
+      // 過濾純符號雜訊
+      if (!/[\u4e00-\u9fffA-Za-z0-9]/.test(line)) continue;
+      if (seen.has(line)) continue;
+      seen.add(line);
+      lines.push(line);
+    }
+    return lines.slice(0, 12);
+  }
+
+  function extractDatesFromText(rawText) {
+    const found = new Set();
+    const text = String(rawText || '');
+    const pad = (n) => String(n).padStart(2, '0');
+
+    // 西元年 YYYY/MM/DD 或 YYYY.MM.DD 或 YYYY-MM-DD
+    const adRegex = /\b(202[4-9]|203\d)[\/\.\-年](\d{1,2})[\/\.\-月](\d{1,2})\b/g;
+    let m;
+    while ((m = adRegex.exec(text)) !== null) {
+      const month = parseInt(m[2], 10);
+      const day = parseInt(m[3], 10);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        found.add(`${m[1]}/${pad(month)}/${pad(day)}`);
+      }
+    }
+
+    // 民國年 113~125/MM/DD
+    const rocRegex = /\b(11[3-9]|12[0-5])[\/\.\-年](\d{1,2})[\/\.\-月](\d{1,2})\b/g;
+    while ((m = rocRegex.exec(text)) !== null) {
+      const year = parseInt(m[1], 10) + 1911;
+      const month = parseInt(m[2], 10);
+      const day = parseInt(m[3], 10);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        found.add(`${year}/${pad(month)}/${pad(day)}`);
+      }
+    }
+
+    return [...found].slice(0, 3);
+  }
+
+  function translateOcrStatus(status) {
+    const map = {
+      'loading tesseract core': '載入辨識核心...',
+      'initializing tesseract': '初始化辨識引擎...',
+      'loading language traineddata': '下載繁體中文語言包（首次約 15MB，之後免重載）...',
+      'initializing api': '準備繁體中文辨識...',
+      'recognizing text': '正在辨識標籤文字...'
+    };
+    return map[status] || '處理中...';
+  }
+
+  async function runChineseLabelOcr(file, { nameInput, noteInput, resultBox }) {
+    if (!resultBox) return;
+    if (state.isCameraRunning) {
+      await stopCamera();
+    }
+
+    resultBox.classList.remove('hidden');
+    resultBox.innerHTML = `
+      <div class="ocr-status" data-ocr-status>正在處理標籤照片...</div>
+      <div class="ocr-progress-bar"><div class="ocr-progress-fill" data-ocr-fill style="width:8%"></div></div>
+    `;
+
+    const setProgress = (msg, pct) => {
+      const statusEl = resultBox.querySelector('[data-ocr-status]');
+      const fillEl = resultBox.querySelector('[data-ocr-fill]');
+      if (statusEl) statusEl.textContent = pct != null ? `${msg} (${pct}%)` : msg;
+      if (fillEl && pct != null) fillEl.style.width = `${Math.max(5, Math.min(100, pct))}%`;
+    };
+
+    try {
+      const processedDataUrl = await preprocessImageForOcr(file);
+      setProgress('啟動繁體中文辨識引擎...', 15);
+
+      ocrActiveLogger = (m) => {
+        if (!m || !m.status) return;
+        const pct = typeof m.progress === 'number' ? Math.round(m.progress * 100) : null;
+        setProgress(translateOcrStatus(m.status), pct);
+      };
+
+      const worker = await getOcrWorker();
+      const { data } = await worker.recognize(processedDataUrl);
+      ocrActiveLogger = null;
+
+      const lines = cleanOcrTextToLines(data?.text);
+      const dates = extractDatesFromText(data?.text);
+
+      if (lines.length === 0) {
+        resultBox.innerHTML = `
+          <div class="ocr-status" style="color:#b91c1c;">無法辨識出清楚文字，建議拉近對焦標籤再重拍一次。</div>
+        `;
+        return;
+      }
+
+      resultBox.innerHTML = `
+        <div class="ocr-status">✅ 辨識完成！點選下方任一行填入品名（點 <strong>＋</strong> 可接續合併多行）：</div>
+        <div class="ocr-lines">
+          ${lines.map((line, i) => `
+            <div class="ocr-line-item">
+              <button type="button" class="ocr-line-pick" data-ocr-idx="${i}">${escapeHtml(line)}</button>
+              <button type="button" class="ocr-line-append" data-ocr-append="${i}" title="加到目前品名後面">＋</button>
+            </div>
+          `).join('')}
+        </div>
+        <div class="ocr-footer">
+          ${dates.map((dt) => `<button type="button" class="ocr-date-btn" data-ocr-date="${escapeHtml(dt)}">📅 填入效期 ${escapeHtml(dt)}</button>`).join('')}
+          <button type="button" class="quick-chip" data-ocr-merge>合併前兩行</button>
+          <button type="button" class="quick-chip" data-ocr-close>收合</button>
+        </div>
+      `;
+
+      resultBox.querySelectorAll('.ocr-line-pick').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const text = lines[Number(btn.dataset.ocrIdx)] || '';
+          if (nameInput && text) {
+            nameInput.value = text;
+            nameInput.focus();
+            showToast('已填入品名，可自由微調錯字', 'success');
+          }
+        });
+      });
+
+      resultBox.querySelectorAll('.ocr-line-append').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const text = lines[Number(btn.dataset.ocrAppend)] || '';
+          if (nameInput && text) {
+            const cur = nameInput.value.trim();
+            nameInput.value = cur ? `${cur} ${text}` : text;
+            nameInput.focus();
+            showToast('已接續加入品名');
+          }
+        });
+      });
+
+      resultBox.querySelectorAll('.ocr-date-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const dt = btn.dataset.ocrDate;
+          if (noteInput && dt) {
+            const cur = noteInput.value.trim();
+            const label = `效期 ${dt}`;
+            noteInput.value = cur ? `${label}｜${cur.replace(/^效期\s*\d{4}\/\d{2}\/\d{2}(｜)?/, '')}` : label;
+            showToast(`已填入 ${label}`, 'success');
+          }
+        });
+      });
+
+      resultBox.querySelector('[data-ocr-merge]')?.addEventListener('click', () => {
+        if (nameInput) {
+          nameInput.value = lines.slice(0, 2).join(' ');
+          nameInput.focus();
+          showToast('已合併前兩行填入品名');
+        }
+      });
+
+      resultBox.querySelector('[data-ocr-close]')?.addEventListener('click', () => {
+        resultBox.classList.add('hidden');
+      });
+    } catch (err) {
+      ocrActiveLogger = null;
+      console.error(err);
+      resultBox.innerHTML = `
+        <div class="ocr-status" style="color:#b91c1c;">標籤辨識失敗：${escapeHtml(err?.message || '請稍後再試')}</div>
+      `;
     }
   }
 
@@ -1328,6 +1633,8 @@
     els.editCategory.value = item.category || '';
     els.editLocation.value = item.location || '';
     els.editNote.value = item.note || '';
+    els.editOcrBox.classList.add('hidden');
+    els.editOcrBox.innerHTML = '';
     els.editModal.classList.remove('hidden');
   }
 

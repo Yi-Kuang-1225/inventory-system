@@ -353,6 +353,128 @@ body {
   color: #065f46;
 }
 
+/* ==================== 拍中文標籤 OCR ==================== */
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-xs {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.btn-ocr {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.btn-ocr:hover {
+  background: #dbeafe;
+}
+
+.ocr-box {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  font-size: 13px;
+}
+
+.ocr-status {
+  color: #1e40af;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.ocr-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.ocr-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--primary);
+  transition: width 0.2s ease;
+}
+
+.ocr-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ocr-line-item {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.ocr-line-pick {
+  flex: 1;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ocr-line-pick:hover {
+  border-color: var(--primary);
+  background: #eff6ff;
+}
+
+.ocr-line-append {
+  border: 1px solid var(--border);
+  background: #f1f5f9;
+  color: #334155;
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ocr-line-append:hover {
+  background: #e2e8f0;
+}
+
+.ocr-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ocr-date-btn {
+  border: 1px solid #fcd34d;
+  background: var(--amber-bg);
+  color: var(--amber-text);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* ==================== 表單元素 ==================== */
 input[type="text"],
 input[type="number"],
