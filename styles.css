@@ -312,6 +312,47 @@ body {
   min-width: 0;
 }
 
+.nocode-bar {
+  margin-top: 10px;
+}
+
+.btn-nocode {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1.5px solid #a7f3d0;
+}
+
+.btn-nocode:hover {
+  background: #d1fae5;
+}
+
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.quick-chip {
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: #334155;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quick-chip:hover {
+  background: #e2e8f0;
+}
+
+.tag.nocode-badge {
+  background: #d1fae5;
+  color: #065f46;
+}
+
 /* ==================== 表單元素 ==================== */
 input[type="text"],
 input[type="number"],

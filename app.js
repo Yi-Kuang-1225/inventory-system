@@ -79,7 +79,7 @@
       'demoBanner', 'btnBannerSetup', 'demoToolsCard',
       'btnToggleCamera', 'btnStartCameraBig', 'btnTorch',
       'scannerPlaceholder', 'fileScanInput', 'manualBarcodeForm',
-      'barcodeInput', 'scanResultContainer',
+      'barcodeInput', 'btnNoBarcodeAdd', 'scanResultContainer',
       'statTotalItems', 'statTotalQty', 'statZeroItems',
       'invSearchInput', 'invCategoryFilter', 'invLocationFilter',
       'invSortSelect', 'invResultCount', 'btnAddManualItem', 'btnExportCsv', 'inventoryList',
@@ -157,6 +157,9 @@
       selectBarcode(code);
     });
 
+    // 無條碼快速入庫（生鮮 / 散裝 / 剩菜）
+    els.btnNoBarcodeAdd.addEventListener('click', startNoBarcodeEntry);
+
     // 庫存查詢篩選
     els.invSearchInput.addEventListener('input', renderInventory);
     els.invCategoryFilter.addEventListener('change', renderInventory);
@@ -165,9 +168,7 @@
     els.btnExportCsv.addEventListener('click', exportInventoryCsv);
     els.btnAddManualItem.addEventListener('click', () => {
       switchTab('scan');
-      els.barcodeInput.value = '';
-      els.barcodeInput.focus();
-      showToast('請掃描或輸入新商品條碼以建檔');
+      startNoBarcodeEntry();
     });
 
     // 異動紀錄篩選
@@ -659,6 +660,34 @@
   }
 
   // ==================== 掃碼結果 & 出入庫表單 ====================
+  function generateNoBarcodeId() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const prefix = `NC-${pad(d.getMonth() + 1)}${pad(d.getDate())}-`;
+    const existingSet = new Set(state.items.map((x) => x.barcode));
+    let seq = 1;
+    while (existingSet.has(`${prefix}${pad(seq)}`)) {
+      seq += 1;
+    }
+    return `${prefix}${pad(seq)}`;
+  }
+
+  function startNoBarcodeEntry() {
+    if (state.isCameraRunning) {
+      stopCamera();
+    }
+    const generatedCode = generateNoBarcodeId();
+    state.currentBarcode = generatedCode;
+    state.currentMode = 'in';
+    els.barcodeInput.value = generatedCode;
+    els.scanResultContainer.classList.remove('hidden');
+    renderNewProductCard(generatedCode, { isNoBarcode: true });
+    els.scanResultContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setTimeout(() => {
+      document.getElementById('newName')?.focus();
+    }, 80);
+  }
+
   function selectBarcode(barcode) {
     state.currentBarcode = barcode;
     state.currentMode = 'in';
@@ -717,7 +746,7 @@
               <button type="button" class="chip-btn" data-add="1">+1</button>
               <button type="button" class="chip-btn" data-add="5">+5</button>
               <button type="button" class="chip-btn" data-add="10">+10</button>
-              <button type="button" class="chip-btn" data-add="24">+24</button>
+              ${!isIn && item.quantity > 0 ? `<button type="button" class="chip-btn" id="btnQtyClearAll">全部出清 (${item.quantity})</button>` : `<button type="button" class="chip-btn" data-add="24">+24</button>`}
             </div>
           </div>
 
@@ -780,12 +809,17 @@
     });
     qtyInput.addEventListener('input', updatePreview);
 
-    els.scanResultContainer.querySelectorAll('.chip-btn').forEach((chip) => {
+    els.scanResultContainer.querySelectorAll('.chip-btn[data-add]').forEach((chip) => {
       chip.addEventListener('click', () => {
         const add = parseInt(chip.dataset.add, 10) || 0;
         qtyInput.value = (parseInt(qtyInput.value, 10) || 0) + add;
         updatePreview();
       });
+    });
+
+    document.getElementById('btnQtyClearAll')?.addEventListener('click', () => {
+      qtyInput.value = item.quantity;
+      updatePreview();
     });
 
     document.getElementById('btnEditCurrent').addEventListener('click', () => openEditModal(item));
@@ -838,41 +872,55 @@
     });
   }
 
-  function renderNewProductCard(barcode) {
-    const looksLikeRetailBarcode = /^\d{8,14}$/.test(barcode);
+  function renderNewProductCard(barcode, options = {}) {
+    const isNoBarcode = !!options.isNoBarcode || /^NC-\d{4}-\d+$/i.test(barcode);
+    const looksLikeRetailBarcode = !isNoBarcode && /^\d{8,14}$/.test(barcode);
     const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(barcode)}`;
+
+    const quickCategories = ['生鮮蔬果', '肉類海鮮', '蛋奶乳品', '剩菜熟食', '冷凍食品', '飲料', '化妝保養'];
+    const quickLocations = ['冰箱-冷藏', '冰箱-冷凍', '冰箱-蔬果室', '冰箱-門邊', '化妝台', '儲藏室'];
 
     els.scanResultContainer.innerHTML = `
       <div class="card">
         <div class="tags-row" style="margin-top:0;margin-bottom:6px;">
-          <span class="tag new-badge">✨ 尚未建檔的新條碼</span>
+          ${isNoBarcode
+            ? `<span class="tag nocode-badge">🥬 無條碼快速入庫</span>`
+            : `<span class="tag new-badge">✨ 尚未建檔的新條碼</span>`}
           <span class="barcode-pill">${escapeHtml(barcode)}</span>
         </div>
-        <h3 class="card-title" style="margin-top:4px;">建立新商品並首次入庫</h3>
-        <p class="card-subtitle">填寫一次品名後，未來再掃描這個條碼系統就會自動辨識。</p>
+        <h3 class="card-title" style="margin-top:4px;">${isNoBarcode ? '建立無條碼食材 / 物品並入庫' : '建立新商品並首次入庫'}</h3>
+        <p class="card-subtitle">${isNoBarcode ? '系統已自動配好編號，填寫品名與位置即可入庫；之後可直接在「庫存查詢」扣減或出清。' : '填寫一次品名後，未來再掃描這個條碼系統就會自動辨識。'}</p>
 
-        <div class="lookup-row">
-          <div class="form-actions">
-            ${looksLikeRetailBarcode ? `<button type="button" id="btnLookupGlobal" class="btn btn-secondary btn-sm">🔍 重新查詢條碼資料庫</button>` : ''}
-            <a href="${googleSearchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration:none;">🔎 Google 查品名</a>
+        ${!isNoBarcode ? `
+          <div class="lookup-row">
+            <div class="form-actions">
+              ${looksLikeRetailBarcode ? `<button type="button" id="btnLookupGlobal" class="btn btn-secondary btn-sm">🔍 重新查詢條碼資料庫</button>` : ''}
+              <a href="${googleSearchUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration:none;">🔎 Google 查品名</a>
+            </div>
+            <span id="lookupStatus" class="muted-text"></span>
           </div>
-          <span id="lookupStatus" class="muted-text"></span>
-        </div>
+        ` : ''}
 
         <form id="newProductForm" class="form-stack">
           <div class="field">
             <label for="newName">品名 *</label>
-            <input id="newName" type="text" required placeholder="請輸入商品名稱" />
+            <input id="newName" type="text" required placeholder="${isNoBarcode ? '例：高麗菜半顆、昨晚剩的咖哩、雞蛋' : '請輸入商品名稱'}" />
           </div>
 
           <div class="field-grid">
             <div class="field">
               <label for="newCategory">分類</label>
-              <input id="newCategory" type="text" list="categoryDatalist" placeholder="例：飲料、保養品、耗材" />
+              <input id="newCategory" type="text" list="categoryDatalist" placeholder="例：生鮮蔬果、保養品" />
+              <div class="quick-chips">
+                ${quickCategories.map((c) => `<button type="button" class="quick-chip" data-fill-target="newCategory" data-fill-val="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+              </div>
             </div>
             <div class="field">
               <label for="newLocation">存放位置</label>
-              <input id="newLocation" type="text" list="locationDatalist" placeholder="例：A1 貨架、倉庫" />
+              <input id="newLocation" type="text" list="locationDatalist" placeholder="例：冰箱-冷藏、化妝台" />
+              <div class="quick-chips">
+                ${quickLocations.map((l) => `<button type="button" class="quick-chip" data-fill-target="newLocation" data-fill-val="${escapeHtml(l)}">${escapeHtml(l)}</button>`).join('')}
+              </div>
             </div>
           </div>
 
@@ -886,11 +934,17 @@
           </div>
 
           <div class="field">
-            <label for="newNote">備註（選填）</label>
-            <input id="newNote" type="text" placeholder="規格、單位、效期提醒..." />
+            <label for="newNote">備註（選填，可記效期或開封日）</label>
+            <input id="newNote" type="text" placeholder="例：效期 12/28、已開封、半顆..." />
+            <div class="quick-chips">
+              <button type="button" class="quick-chip" data-expiry-days="3">+3天效期</button>
+              <button type="button" class="quick-chip" data-expiry-days="7">+7天效期</button>
+              <button type="button" class="quick-chip" data-expiry-days="14">+14天效期</button>
+              <button type="button" class="quick-chip" data-expiry-days="30">+30天效期</button>
+            </div>
           </div>
 
-          <button id="btnSubmitNew" type="submit" class="btn btn-green btn-block">建立商品並入庫</button>
+          <button id="btnSubmitNew" type="submit" class="btn btn-green btn-block">${isNoBarcode ? '確認無條碼入庫' : '建立商品並入庫'}</button>
         </form>
       </div>
     `;
@@ -898,6 +952,27 @@
     const nameInput = document.getElementById('newName');
     const qtyInput = document.getElementById('newQty');
     const submitBtn = document.getElementById('btnSubmitNew');
+
+    els.scanResultContainer.querySelectorAll('.quick-chip[data-fill-target]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const target = document.getElementById(chip.dataset.fillTarget);
+        if (target) target.value = chip.dataset.fillVal;
+      });
+    });
+
+    els.scanResultContainer.querySelectorAll('.quick-chip[data-expiry-days]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const days = parseInt(chip.dataset.expiryDays, 10) || 0;
+        const targetDate = new Date(Date.now() + days * 86400000);
+        const pad = (n) => String(n).padStart(2, '0');
+        const label = `效期 ${targetDate.getFullYear()}/${pad(targetDate.getMonth() + 1)}/${pad(targetDate.getDate())}`;
+        const noteInput = document.getElementById('newNote');
+        if (noteInput) {
+          const cur = noteInput.value.trim();
+          noteInput.value = cur ? `${label}｜${cur.replace(/^效期\s*\d{4}\/\d{2}\/\d{2}(｜)?/, '')}` : label;
+        }
+      });
+    });
 
     document.getElementById('btnNewQtyMinus').addEventListener('click', () => {
       qtyInput.value = Math.max(1, (parseInt(qtyInput.value, 10) || 1) - 1);

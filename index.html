@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
   <title>條碼庫存盤點系統</title>
-  <link rel="stylesheet" href="styles.css?v=1.1" />
+  <link rel="stylesheet" href="styles.css?v=1.2" />
   <!-- 支援一維商品條碼 (EAN-13/UPC/Code128 等) 與 QR Code 掃描 -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <script>
     window.APP_CONFIG = {
       GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzJa5inUxBc0-ElhqIPZ3zVHzo6D_xAdRhYN8nhnMBdihqPQq91aK_gyJRZJFA2ROYyjw/exec',
-      APP_TITLE: '條碼庫存盤點系統 v1.1'
+      APP_TITLE: '條碼庫存盤點系統 v1.2'
     };
   </script>
-  <script src="app.js?v=1.1" defer></script>
+  <script src="app.js?v=1.2" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -125,6 +125,13 @@
             />
             <button type="submit" class="btn btn-dark">查詢</button>
           </form>
+
+          <!-- 無條碼快速入庫（生鮮 / 散裝 / 剩菜） -->
+          <div class="nocode-bar">
+            <button id="btnNoBarcodeAdd" type="button" class="btn btn-nocode btn-block">
+              🥬 無條碼快速入庫（生鮮 / 散裝 / 剩菜）
+            </button>
+          </div>
         </div>
 
         <!-- 掃描結果與出入庫操作卡片 -->
@@ -169,7 +176,7 @@
           <div class="filter-footer">
             <span id="invResultCount" class="muted-text">共 0 筆商品</span>
             <div class="filter-actions">
-              <button id="btnAddManualItem" type="button" class="btn btn-secondary btn-sm">＋ 手動建檔</button>
+              <button id="btnAddManualItem" type="button" class="btn btn-nocode btn-sm">🥬 無條碼入庫</button>
               <button id="btnExportCsv" type="button" class="btn btn-secondary btn-sm">匯出 CSV</button>
             </div>
           </div>
